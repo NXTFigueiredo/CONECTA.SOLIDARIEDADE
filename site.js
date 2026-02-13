@@ -11,10 +11,11 @@ app.use(express.json());
 const PORT = 8000; //configura a porta TCP do express
 
 //conexão com oo BD
+// @ts-ignore
 const db = new sqlite3.Database("doacoes.db");
 db.serialize(() => {
-    db.run(
-        "CREATE TABLE IF NOT EXISTS cadastro (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT, senha TEXT, confirmarsenha TEXT, tipo_usuario TEXT)"
+
+    db.run("CREATE TABLE IF NOT EXISTS cadastro (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT, senha TEXT, confirmarsenha TEXT, tipo_usuario TEXT, codigo_da_sala TEXT)"
     );
     db.run(
         "CREATE TABLE IF NOT EXISTS login (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT, senha TEXT)"
@@ -31,8 +32,9 @@ db.serialize(() => {
     db.run(
         "CREATE TABLE IF NOT EXISTS doar_racao (id INTEGER PRIMARY KEY AUTOINCREMENT, item_doado INT, quantidade INT, data DATE, pontuacao_final INT, usuario_id INT)"
     );
-    //db.run("DELETE FROM cadastro WHERE id = 3");
-    //db.run("DELETE FROM login");
+   
+    //db.run("DELETE FROM cadastro WHERE id = 4");
+    //db.run("DELETE FROM cadastro");
 });
 
 //configura a rota '/static' para a pasta '__dirname/static' do seu servidor
@@ -49,10 +51,8 @@ app.set('view engine', 'ejs'); //habilita a 'view engine' para usar o 'ejs'
 
 //rota '/' (raiz) para o método GET /
 app.get("/", (req, res) => {
-    const nome = req.session.NomeLogado || null;
-    res.render("pages/index", { nome });
-    console.log("Nome da sessão:", req.session.NomeLogado);
-})
+    res.render("pages/index");
+});
 
 app.get("/cadastro", (req, res) => {
     const mensagem = req.query.mensagem || "";
@@ -130,17 +130,16 @@ app.post("/login", (req, res) => {
 app.get("/campanha/:tipo", (req, res) => {
     const tipo = req.params.tipo.toLowerCase();
     const usuario = req.session.usuario_id;
+    const email = req.session.email || ""; 
 
     if (!usuario) return res.redirect("/login");
 
     db.get("SELECT tipo_usuario FROM cadastro WHERE id=?", [usuario], (err, row) => {
         if (err) throw err;
 
-        if (row.tipo_usuario === "docente") {
-            // docente vê a campanha e pode doar ou ver ranking
-            res.render("pages/campanha", { tipo });
+        if (row && row.tipo_usuario === "docente") {
+            res.render("pages/campanha", { tipo, email });
         } else {
-            // aluno vai direto para o ranking da campanha
             res.redirect("/ranking_" + tipo);
         }
     });
@@ -237,6 +236,10 @@ app.get("/conclusao2", (req, res) => {
 app.get("/conclusao3", (req, res) => {
     console.log("GET /conclusao3")
     res.render("pages/conclusao3");
+})
+app.get("/conclusao4", (req, res) => {
+    console.log("GET /conclusao4")
+    res.render("pages/conclusao4");
 })
 
 // RANKING AGASALHO
