@@ -11,10 +11,11 @@ app.use(express.json());
 const PORT = 8000; //configura a porta TCP do express
 
 //conexão com oo BD
+// @ts-ignore
 const db = new sqlite3.Database("doacoes.db");
 db.serialize(() => {
-    db.run(
-        "CREATE TABLE IF NOT EXISTS cadastro (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT, senha TEXT, confirmarsenha TEXT, tipo_usuario TEXT)"
+
+    db.run("CREATE TABLE IF NOT EXISTS cadastro (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT, senha TEXT, confirmarsenha TEXT, tipo_usuario TEXT, codigo_da_sala TEXT)"
     );
     db.run(
         "CREATE TABLE IF NOT EXISTS login (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT, senha TEXT)"
@@ -31,8 +32,9 @@ db.serialize(() => {
     db.run(
         "CREATE TABLE IF NOT EXISTS doar_racao (id INTEGER PRIMARY KEY AUTOINCREMENT, item_doado INT, quantidade INT, data DATE, pontuacao_final INT, usuario_id INT)"
     );
-    //db.run("DELETE FROM cadastro WHERE id = 3");
-    //db.run("DELETE FROM login");
+   
+    //db.run("DELETE FROM cadastro WHERE id = 4");
+    //db.run("DELETE FROM cadastro");
 });
 
 //configura a rota '/static' para a pasta '__dirname/static' do seu servidor
@@ -49,10 +51,8 @@ app.set('view engine', 'ejs'); //habilita a 'view engine' para usar o 'ejs'
 
 //rota '/' (raiz) para o método GET /
 app.get("/", (req, res) => {
-    const nome = req.session.NomeLogado || null;
-    res.render("pages/index", { nome });
-    console.log("Nome da sessão:", req.session.NomeLogado);
-})
+    res.render("pages/index");
+});
 
 app.get("/cadastro", (req, res) => {
     const mensagem = req.query.mensagem || "";
@@ -130,17 +130,35 @@ app.post("/login", (req, res) => {
 app.get("/campanha/:tipo", (req, res) => {
     const tipo = req.params.tipo.toLowerCase();
     const usuario = req.session.usuario_id;
+    const email = req.session.email || ""; 
 
     if (!usuario) return res.redirect("/login");
 
     db.get("SELECT tipo_usuario FROM cadastro WHERE id=?", [usuario], (err, row) => {
         if (err) throw err;
 
-        if (row.tipo_usuario === "docente") {
-            // docente vê a campanha e pode doar ou ver ranking
-            res.render("pages/campanha", { tipo });
+        if (row && row.tipo_usuario === "docente") {
+            res.render("pages/campanha", { tipo, email });
         } else {
-            // aluno vai direto para o ranking da campanha
+            res.redirect("/ranking_" + tipo);
+        }
+    });
+});
+
+//  CAMPANHA
+app.get("/campanha/:tipo", (req, res) => {
+    const tipo = req.params.tipo.toLowerCase();
+    const usuario = req.session.usuario_id;
+    const email = req.session.email || "";
+
+    if (!usuario) return res.redirect("/login");
+
+    db.get("SELECT tipo_usuario FROM cadastro WHERE id=?", [usuario], (err, row) => {
+        if (err) throw err;
+
+        if (row && row.tipo_usuario === "docente") {
+            res.render("pages/campanha", { tipo, email });
+        } else {
             res.redirect("/ranking_" + tipo);
         }
     });
@@ -148,10 +166,10 @@ app.get("/campanha/:tipo", (req, res) => {
 
 // DOAR AGASALHO
 app.get("/doar/agasalho", (req, res) => {
-    if (!req.session.usuario_id) {
+    if (!req.session.usuario_id) 
         return res.redirect("/login");
-    }
-    res.render("pages/doar_agasalho", { req });
+     const email = req.session.email || ""; 
+    res.render("pages/doar_agasalho", { req, email });
 });
 app.post("/doar/agasalho", (req, res) => {
     const { item_doado, quantidade, data } = req.body;
@@ -168,16 +186,15 @@ app.post("/doar/agasalho", (req, res) => {
 
 // DOAR BRINQUEDO
 app.get("/doar/brinquedo", (req, res) => {
-    if (!req.session.usuario_id) {
+    if (!req.session.usuario_id) 
         return res.redirect("/login");
-    }
-    res.render("pages/doar_brinquedo", { req });
+    const email = req.session.email || "";
+    res.render("pages/doar_brinquedo", { req, email });
 });
 app.post("/doar/brinquedo", (req, res) => {
     const { item_doado, quantidade, data } = req.body;
     const usuario_id = req.session.usuario_id;
     const pontuacao_final = item_doado * quantidade;
-
     const query = `INSERT INTO doar_brinquedo (item_doado, quantidade, data, pontuacao_final, usuario_id)
                    VALUES (?, ?, ?, ?, ?)`;
     db.run(query, [item_doado, quantidade, data, pontuacao_final, usuario_id], function (err) {
@@ -188,16 +205,14 @@ app.post("/doar/brinquedo", (req, res) => {
 
 // DOAR ALIMENTO
 app.get("/doar/alimento", (req, res) => {
-    if (!req.session.usuario_id) {
-        return res.redirect("/login");
-    }
-    res.render("pages/doar_alimento", { req });
+    if (!req.session.usuario_id) return res.redirect("/login");
+    const email = req.session.email || "";
+    res.render("pages/doar_alimento", { req, email });
 });
 app.post("/doar/alimento", (req, res) => {
     const { item_doado, quantidade, data } = req.body;
     const usuario_id = req.session.usuario_id;
     const pontuacao_final = item_doado * quantidade;
-
     const query = `INSERT INTO doar_alimento (item_doado, quantidade, data, pontuacao_final, usuario_id)
                    VALUES (?, ?, ?, ?, ?)`;
     db.run(query, [item_doado, quantidade, data, pontuacao_final, usuario_id], function (err) {
@@ -206,23 +221,91 @@ app.post("/doar/alimento", (req, res) => {
     });
 });
 
+
 // DOAR RAÇÃO
 app.get("/doar/racao", (req, res) => {
-    if (!req.session.usuario_id) {
-        return res.redirect("/login");
-    }
-    res.render("pages/doar_racao", { req });
+    if (!req.session.usuario_id) return res.redirect("/login");
+    const email = req.session.email || "";
+    res.render("pages/doar_racao", { req, email });
 });
 app.post("/doar/racao", (req, res) => {
     const { item_doado, quantidade, data } = req.body;
     const usuario_id = req.session.usuario_id;
     const pontuacao_final = item_doado * quantidade;
-
     const query = `INSERT INTO doar_racao (item_doado, quantidade, data, pontuacao_final, usuario_id)
                    VALUES (?, ?, ?, ?, ?)`;
     db.run(query, [item_doado, quantidade, data, pontuacao_final, usuario_id], function (err) {
         if (err) throw err;
         res.redirect("/conclusao4");
+    });
+});
+
+// RANKINGS
+app.get("/ranking_agasalho", (req, res) => {
+    const email = req.session.email || "";
+    const query = `
+        SELECT usuario_id,
+               SUM(item_doado * quantidade) AS pontuacao_total,
+               SUM(quantidade) AS total_itens,
+               MAX(data) AS ultima_data
+        FROM doar_agasalho
+        GROUP BY usuario_id
+        ORDER BY pontuacao_total DESC
+    `;
+    db.all(query, [], (err, rows) => {
+        if (err) throw err;
+        res.render("pages/ranking", { titulo: "Ranking Agasalho", dados: rows, req, email });
+    });
+});
+
+app.get("/ranking_brinquedo", (req, res) => {
+    const email = req.session.email || "";
+    const query = `
+        SELECT usuario_id,
+               SUM(item_doado * quantidade) AS pontuacao_total,
+               SUM(quantidade) AS total_itens,
+               MAX(data) AS ultima_data
+        FROM doar_brinquedo
+        GROUP BY usuario_id
+        ORDER BY pontuacao_total DESC
+    `;
+    db.all(query, [], (err, rows) => {
+        if (err) throw err;
+        res.render("pages/ranking", { titulo: "Ranking Brinquedo", dados: rows, req, email });
+    });
+});
+
+app.get("/ranking_alimento", (req, res) => {
+    const email = req.session.email || "";
+    const query = `
+        SELECT usuario_id,
+               SUM(item_doado * quantidade) AS pontuacao_total,
+               SUM(quantidade) AS total_itens,
+               MAX(data) AS ultima_data
+        FROM doar_alimento
+        GROUP BY usuario_id
+        ORDER BY pontuacao_total DESC
+    `;
+    db.all(query, [], (err, rows) => {
+        if (err) throw err;
+        res.render("pages/ranking", { titulo: "Ranking Alimento", dados: rows, req, email });
+    });
+});
+
+app.get("/ranking_racao", (req, res) => {
+    const email = req.session.email || "";
+    const query = `
+        SELECT usuario_id,
+               SUM(item_doado * quantidade) AS pontuacao_total,
+               SUM(quantidade) AS total_itens,
+               MAX(data) AS ultima_data
+        FROM doar_racao
+        GROUP BY usuario_id
+        ORDER BY pontuacao_total DESC
+    `;
+    db.all(query, [], (err, rows) => {
+        if (err) throw err;
+        res.render("pages/ranking", { titulo: "Ranking Ração", dados: rows, req, email });
     });
 });
 
@@ -238,74 +321,10 @@ app.get("/conclusao3", (req, res) => {
     console.log("GET /conclusao3")
     res.render("pages/conclusao3");
 })
-
-// RANKING AGASALHO
-app.get("/ranking_agasalho", (req, res) => {
-    const query = `
-        SELECT usuario_id,
-               SUM(item_doado * quantidade) AS pontuacao_total,
-               SUM(quantidade) AS total_itens,
-               MAX(data) AS ultima_data
-        FROM doar_agasalho
-        GROUP BY usuario_id
-        ORDER BY pontuacao_total DESC
-    `;
-    db.all(query, [], (err, rows) => {
-        if (err) throw err;
-        res.render("pages/ranking", { titulo: "Ranking Agasalho", dados: rows, req });
-    });
-});
-
-// RANKING BRINQUEDO
-app.get("/ranking_brinquedo", (req, res) => {
-    const query = `
-        SELECT usuario_id,
-               SUM(item_doado * quantidade) AS pontuacao_total,
-               SUM(quantidade) AS total_itens,
-               MAX(data) AS ultima_data
-        FROM doar_brinquedo
-        GROUP BY usuario_id
-        ORDER BY pontuacao_total DESC
-    `;
-    db.all(query, [], (err, rows) => {
-        if (err) throw err;
-        res.render("pages/ranking", { titulo: "Ranking Brinquedo", dados: rows, req });
-    });
-});
-
-// RANKING ALIMENTO
-app.get("/ranking_alimento", (req, res) => {
-    const query = `
-        SELECT usuario_id,
-               SUM(item_doado * quantidade) AS pontuacao_total,
-               SUM(quantidade) AS total_itens,
-               MAX(data) AS ultima_data
-        FROM doar_alimento
-        GROUP BY usuario_id
-        ORDER BY pontuacao_total DESC
-    `;
-    db.all(query, [], (err, rows) => {
-        if (err) throw err;
-        res.render("pages/ranking", { titulo: "Ranking Alimento", dados: rows, req });
-    });
-});
-
-// RANKING RAÇÃO
-app.get("/ranking_racao", (req, res) => {
-    const query = `
-        SELECT usuario_id,
-               SUM(item_doado * quantidade) AS pontuacao_total,
-               SUM(quantidade) AS total_itens,
-               MAX(data) AS ultima_data
-        FROM doar_racao
-        GROUP BY usuario_id
-        ORDER BY pontuacao_total DESC
-    `;
-    db.all(query, [], (err, rows) => {
-        if (err) throw err;
-        res.render("pages/ranking", { titulo: "Ranking Ração", dados: rows, req });
-    });
-});
+app.get("/conclusao4", (req, res) => {
+    console.log("GET /conclusao4")
+    res.render("pages/conclusao4");
+})
 
 app.get("/info", (req, res) => {
     console.log("GET /info")
@@ -334,4 +353,4 @@ app.use('/{*erro}', (req, res) => {
 app.listen(PORT, () => {
     console.log(`Servidor sendo executado na porta ${PORT}`);
     console.log(__dirname + "/static");
-});
+}); 
